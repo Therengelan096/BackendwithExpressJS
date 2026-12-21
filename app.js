@@ -4,6 +4,8 @@ const bodyParser = require('body-parser');
 
 const fs = require('fs');
 const path = require('path');
+const LoggerMiddleware = require('./middlewares/logger');
+const errorHandler = require('./middlewares/errorHandler');
 const { validateUser } = require('./utils/validations');
 
 const usersFilePath = path.join(__dirname, 'users.json');
@@ -11,6 +13,8 @@ const usersFilePath = path.join(__dirname, 'users.json');
 const app = express();
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: true }));
+app.use(errorHandler);
+app.use(LoggerMiddleware);
 
 const PORT = process.env.PORT || 3000;
 console.log(PORT);
