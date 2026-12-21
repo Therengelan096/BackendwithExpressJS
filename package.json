@@ -1,0 +1,21 @@
+{
+  "name": "backendexpressjs",
+  "version": "1.0.0",
+  "description": "curso expressjs",
+  "keywords": [
+    "['expressjs']"
+  ],
+  "license": "MIT",
+  "author": "Anderson Cutile",
+  "type": "commonjs",
+  "main": "app.js",
+  "scripts": {
+    "dev": "node --watch app.js",
+    "start": "node app.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0"
+  }
+}
