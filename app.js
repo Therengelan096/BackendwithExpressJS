@@ -2,6 +2,12 @@ require('dotenv').config();
 const express = require('express');
 const bodyParser = require('body-parser');
 
+const fs = require('fs');
+const path = require('path');
+const { validateUser } = require('./utils/validations');
+
+const usersFilePath = path.join(__dirname, 'users.json');
+
 const app = express();
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: true }));
@@ -11,9 +17,9 @@ console.log(PORT);
 
 app.get('/', (req, res) => {
     res.send(`
-    <h1> Curso Express.js V5</h1>
-    <p> This is a simple Express.js application.</p>
-    <p> Running on port ${PORT}</p>
+    <h1>Express.js V5 Course</h1>
+    <p>This is a simple Express.js application.</p>
+    <p>Running on port ${PORT}</p>
   `);
 });
 
@@ -55,6 +61,108 @@ app.post('/api/data', (req, res) => {
     res.status(200).json({
         message: 'Data received successfully',
         data
+    });
+});
+
+app.get('/users', (req, res) => {
+    fs.readFile(usersFilePath, 'utf8', (err, data) => {
+        if (err) {
+            return res.status(500).json({ error: 'Internal Server Error' });
+        }
+        const users = JSON.parse(data);
+        res.json(users);
+    });
+});
+
+app.post('/users', (req, res) => {
+    const newUser = req.body;
+
+    fs.readFile(usersFilePath, 'utf8', (err, data) => {
+        if (err) {
+            return res.status(500).json({ error: 'Internal Server Error' });
+        }
+        const users = JSON.parse(data);
+        const validation = validateUser(newUser, users, { isUpdate: false });
+        if (!validation.isValid) {
+            return res.status(400).json({ error: validation.error });
+        }
+        const userToSave = {
+            ...newUser,
+            name: newUser.name.trim(),
+            email: newUser.email.trim().toLowerCase()
+        };
+        users.push(userToSave);
+        fs.writeFile(usersFilePath, JSON.stringify(users, null, 2), (err) => {
+            if (err) {
+                return res.status(500).json({ error: 'Error saving user' });
+            }
+            res.status(201).json(userToSave);
+        });
+    });
+});
+
+app.put('/users/:id', (req, res) => {
+    const userId = parseInt(req.params.id, 10);
+    const updatedData = req.body;
+
+    if (Number.isNaN(userId)) {
+        return res.status(400).json({ error: 'URL ID must be a valid number.' });
+    }
+    fs.readFile(usersFilePath, 'utf8', (err, data) => {
+        if (err) {
+            return res.status(500).json({ error: 'Internal Server Error' });
+        }
+        let users = JSON.parse(data);
+        const existingUser = users.find(user => user.id === userId);
+        if (!existingUser) {
+            return res.status(404).json({ error: 'User not found.' });
+        }
+        const validation = validateUser(updatedData, users, {
+            isUpdate: true,
+            currentUserId: userId
+        });
+        if (!validation.isValid) {
+            return res.status(400).json({ error: validation.error });
+        }
+        const mergedUser = {
+            ...existingUser,
+            ...updatedData,
+            ...(updatedData.name !== undefined && { name: updatedData.name.trim() }),
+            ...(updatedData.email !== undefined && { email: updatedData.email.trim().toLowerCase() })
+        };
+        users = users.map(user => (user.id === userId ? mergedUser : user));
+        fs.writeFile(usersFilePath, JSON.stringify(users, null, 2), (err) => {
+            if (err) {
+                return res.status(500).json({ error: 'Error updating user' });
+            }
+            res.json(mergedUser);
+        });
+    });
+});
+
+app.delete('/users/:id', (req, res) => {
+    const userId = parseInt(req.params.id, 10);
+
+    if (Number.isNaN(userId)) {
+        return res.status(400).json({ error: 'URL ID must be a valid number.' });
+    }
+    fs.readFile(usersFilePath, 'utf8', (err, data) => {
+        if (err) {
+            return res.status(500).json({ error: 'Internal Server Error' });
+        }
+        const users = JSON.parse(data);
+        const userIndex = users.findIndex(user => user.id === userId);
+
+        if (userIndex === -1) {
+            return res.status(404).json({ error: 'User not found.' });
+        }
+        users.splice(userIndex, 1);
+        fs.writeFile(usersFilePath, JSON.stringify(users, null, 2), (err) => {
+            if (err) {
+                return res.status(500).json({ error: 'Error deleting user' });
+            }
+            res.status(204).send();
+        });
     });
 });
 

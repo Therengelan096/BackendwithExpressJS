@@ -1,0 +1,17 @@
+[
+  {
+    "id": 1,
+    "name": "John Wasa Redas",
+    "email": "john.doe@example.com"
+  },
+  {
+    "id": 2,
+    "name": "Jane Mver",
+    "email": "jane.smith@example.com"
+  },
+  {
+    "id": 3,
+    "name": "Fernando Baltz Wasa",
+    "email": "fer.doe@example.com"
+  }
+]
