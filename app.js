@@ -1,5 +1,8 @@
 require('dotenv').config();
 const express = require('express');
+const { PrismaClient } = require('@prisma/client');
+const prisma = new PrismaClient();
+
 const bodyParser = require('body-parser');
 
 const fs = require('fs');
@@ -13,8 +16,8 @@ const usersFilePath = path.join(__dirname, 'users.json');
 const app = express();
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: true }));
-app.use(errorHandler);
 app.use(LoggerMiddleware);
+app.use(errorHandler);
 
 const PORT = process.env.PORT || 3000;
 console.log(PORT);
@@ -168,6 +171,22 @@ app.delete('/users/:id', (req, res) => {
             res.status(204).send();
         });
     });
+});
+
+app.get('/db-users', async (req, res, next) => {
+    try {
+        const users = await prisma.user.findMany({
+            select: {
+                id: true,
+                name: true,
+                email: true,
+                role: true
+            }
+        });
+        res.json(users);
+    } catch (error) {
+        next(error);
+    }
 });
 
 app.listen(PORT, () => {
