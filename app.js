@@ -2,6 +2,8 @@ require('dotenv').config();
 const express = require('express');
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
+const jwt = require('jsonwebtoken');
+const bcrypt = require('bcryptjs');
 
 const bodyParser = require('body-parser');
 
@@ -10,6 +12,7 @@ const path = require('path');
 const LoggerMiddleware = require('./middlewares/logger');
 const errorHandler = require('./middlewares/errorHandler');
 const { validateUser } = require('./utils/validations');
+const authenticateToken = require('./middlewares/auth');
 
 const usersFilePath = path.join(__dirname, 'users.json');
 
@@ -184,6 +187,53 @@ app.get('/db-users', async (req, res, next) => {
             }
         });
         res.json(users);
+    } catch (error) {
+        next(error);
+    }
+});
+
+app.get('/protected-route', authenticateToken, (req, res) => {
+    res.send('This is a protected route. You have access because you provided a valid token.');
+});
+
+app.post('/register', async (req, res, next) => {
+    try {
+        const { name, email, password } = req.body || {};
+
+        if (!name || !email || !password) {
+            return res.status(400).json({ error: 'name, email, and password are required.' });
+        }
+        const hashedPassword = await bcrypt.hash(password, 10);
+        await prisma.user.create({
+            data: {
+                name: name.trim(),
+                email: email.trim().toLowerCase(),
+                password: hashedPassword,
+                role: 'USER'
+            }
+        });
+        res.status(201).json({ message: 'User registered successfully' });
+    } catch (error) {
+        if (error.code === 'P2002') {
+            return res.status(409).json({ error: 'Email is already registered.' });
+        }
+        next(error);
+    }
+});
+
+app.post('/login', async (req, res, next) => {
+    try {
+        const { email, password } = req.body || {};
+        const user = await prisma.user.findUnique({ where: { email } });
+        if (!user) return res.status(400).json({ error: 'Invalid email or password' });
+        const validPassword = await bcrypt.compare(password, user.password);
+        if (!validPassword) return res.status(400).json({ error: 'Invalid email or password' });
+        const token = jwt.sign(
+            { id: user.id, role: user.role },
+            process.env.JWT_SECRET,
+            { expiresIn: '1h' }
+        );
+        res.json({ token });
     } catch (error) {
         next(error);
     }
