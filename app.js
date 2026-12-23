@@ -9,10 +9,10 @@ const bodyParser = require('body-parser');
 
 const fs = require('fs');
 const path = require('path');
-const LoggerMiddleware = require('./middlewares/logger');
-const errorHandler = require('./middlewares/errorHandler');
-const { validateUser } = require('./utils/validations');
-const authenticateToken = require('./middlewares/auth');
+const LoggerMiddleware = require('./src/middlewares/logger');
+const errorHandler = require('./src/middlewares/errorHandler');
+const { validateUser } = require('./src/utils/validations');
+const authenticateToken = require('./src/middlewares/auth');
 
 const usersFilePath = path.join(__dirname, 'users.json');
 
