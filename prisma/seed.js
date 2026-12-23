@@ -1,111 +1,139 @@
 const { PrismaClient } = require('@prisma/client');
+const bcrypt = require('bcryptjs');
+
 const prisma = new PrismaClient();
 
-const seedUsers = [
-  {
-    name: 'Admin Principal',
-    email: 'admin@example.com',
-    password: 'temp_password_123',
-    role: 'ADMIN'
-  },
-  {
-    name: 'John Wasa Redas',
-    email: 'usuario1@ejemplo.com',
-    password: 'temp_password_123',
-    role: 'USER'
-  },
-  {
-    name: 'Fernando Baltz Wasa',
-    email: 'usuario2@ejemplo.com',
-    password: 'temp_password_123',
-    role: 'USER'
-  },
-  {
-    name: 'Ricardo García',
-    email: 'usuario3@ejemplo.com',
-    password: 'temp_password_123',
-    role: 'USER'
-  }
-];
+async function populateDatabase() {
+    console.log('Starting database seed...');
 
-async function populateUsers() {
-  const result = await prisma.user.createMany({
-    data: seedUsers,
-    skipDuplicates: true
-  });
-  console.log(`Inserted ${result.count} new users.`);
+    // 1. Create users (using upsert so running seed twice won't crash)
+    const hashedUserPassword = await bcrypt.hash('user123', 10);
+    const hashedAdminPassword = await bcrypt.hash('admin123', 10);
+
+    const user1 = await prisma.user.upsert({
+        where: { email: 'user1@example.com' },
+        update: {},
+        create: {
+            name: 'John Doe',
+            email: 'user1@example.com',
+            password: hashedUserPassword,
+            role: 'USER'
+        }
+    });
+
+    const user2 = await prisma.user.upsert({
+        where: { email: 'admin@example.com' },
+        update: {},
+        create: {
+            name: 'Admin User',
+            email: 'admin@example.com',
+            password: hashedAdminPassword,
+            role: 'ADMIN'
+        }
+    });
+
+    // 2. Create time blocks
+    const timeBlock1 = await prisma.timeBlock.create({
+        data: {
+            startTime: new Date('2023-10-01T09:00:00Z'),
+            endTime: new Date('2023-10-01T10:00:00Z')
+        }
+    });
+
+    const timeBlock2 = await prisma.timeBlock.create({
+        data: {
+            startTime: new Date('2023-10-01T10:00:00Z'),
+            endTime: new Date('2023-10-01T11:00:00Z')
+        }
+    });
+
+    // 3. Create appointments connecting users and time blocks
+    const appointment1 = await prisma.appointment.create({
+        data: {
+            date: new Date('2023-10-01T09:00:00Z'),
+            user: { connect: { id: user1.id } },
+            timeBlock: { connect: { id: timeBlock1.id } }
+        }
+    });
+
+    const appointment2 = await prisma.appointment.create({
+        data: {
+            date: new Date('2023-10-01T10:00:00Z'),
+            user: { connect: { id: user2.id } },
+            timeBlock: { connect: { id: timeBlock2.id } }
+        }
+    });
+
+    console.log('Seeded successfully:');
+    console.log(`- Users: ${user1.email}, ${user2.email}`);
+    console.log(`- TimeBlocks IDs: ${timeBlock1.id}, ${timeBlock2.id}`);
+    console.log(`- Appointments IDs: ${appointment1.id}, ${appointment2.id}`);
 }
 
-async function clearUsers() {
-  const result = await prisma.user.deleteMany({});
-  console.log(`Deleted ${result.count} users.`);
+async function clearDatabase() {
+    // Delete in dependency order: child tables first, then parent tables
+    const deletedAppointments = await prisma.appointment.deleteMany({});
+    const deletedTimeBlocks = await prisma.timeBlock.deleteMany({});
+    const deletedUsers = await prisma.user.deleteMany({});
+
+    console.log(`Deleted ${deletedAppointments.count} appointments.`);
+    console.log(`Deleted ${deletedTimeBlocks.count} time blocks.`);
+    console.log(`Deleted ${deletedUsers.count} users.`);
 }
 
 async function resetDatabase() {
-  await clearUsers();
-  await populateUsers();
+    await clearDatabase();
+    await populateDatabase();
 }
 
-async function listUsers() {
-  const users = await prisma.user.findMany({
-    orderBy: { id: 'asc' }
-  });
-  console.log(`Found ${users.length} users:`);
-  console.table(users);
-}
+async function listData() {
+    const appointments = await prisma.appointment.findMany({
+        include: {
+            user: { select: { id: true, name: true, email: true, role: true } },
+            timeBlock: true
+        },
+        orderBy: { id: 'asc' }
+    });
 
-async function updateUserName(email, newName) {
-  if (!email || !newName) {
-    console.log('Usage: node prisma/seed.js update <email> "<new name>"');
-    return;
-  }
-  const updated = await prisma.user.update({
-    where: { email: email.trim().toLowerCase() },
-    data: { name: newName.trim() }
-  });
-  console.log('Updated user:', updated);
+    console.log(`Found ${appointments.length} appointments:`);
+    console.dir(appointments, { depth: null });
 }
 
 async function main() {
-  const [, , command = 'seed', arg1, arg2] = process.argv;
+    const [, , command = 'seed'] = process.argv;
 
-  try {
-    switch (command) {
-      case 'seed':
-        await populateUsers();
-        break;
-      case 'clear':
-        await clearUsers();
-        break;
-      case 'reset':
-        await resetDatabase();
-        break;
-      case 'list':
-        await listUsers();
-        break;
-      case 'update':
-        await updateUserName(arg1, arg2);
-        break;
-      default:
-        console.log('Unknown command. Available commands: seed | clear | reset | list | update');
+    try {
+        switch (command) {
+            case 'seed':
+                await populateDatabase();
+                break;
+            case 'clear':
+                await clearDatabase();
+                break;
+            case 'reset':
+                await resetDatabase();
+                break;
+            case 'list':
+                await listData();
+                break;
+            default:
+                console.log('Unknown command. Available commands: seed | clear | reset | list');
+        }
+    } catch (error) {
+        console.error('Seed script error:', error);
+        process.exitCode = 1;
+    } finally {
+        await prisma.$disconnect();
     }
-  } catch (error) {
-    console.error('Seed script error:', error.message);
-    process.exitCode = 1;
-  } finally {
-    await prisma.$disconnect();
-  }
 }
 
 if (require.main === module) {
-  main();
+    main();
 }
 
 module.exports = {
-  seedUsers,
-  populateUsers,
-  clearUsers,
-  resetDatabase,
-  listUsers,
-  updateUserName
+    populateDatabase,
+    clearDatabase,
+    resetDatabase,
+    listData
 };
